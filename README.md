@@ -12,7 +12,7 @@ A deterministic recipe engine for make.fun's "The 3-Ingredient Home Recipe That 
 python3 main.py
 ```
 
-Run with no arguments. It writes `recipe.md` into the directory named by `MAKEFUN_OUTPUT_DIR` (`/output` by default, as the grader provides), exits 0, and produces byte-identical output on every run: no clock, no randomness, no network.
+Run with no arguments. It writes `entry.txt` (and an identical `recipe.md`) into the directory named by `MAKEFUN_OUTPUT_DIR` (`/output` by default, as the grader provides), exits 0, and produces byte-identical output on every run: no clock, no randomness, no network.
 
 ---
 
