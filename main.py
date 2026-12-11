@@ -2,186 +2,229 @@
 """The 3-Ingredient Home Recipe That Tastes Expensive.
 
 A deterministic recipe engine. It holds a small catalogue of genuine
-three-ingredient recipes, scores each one on fixed criteria (cost,
-technique payoff, and how expensive the finished dish tastes), picks the
-winner deterministically, and renders it as Markdown.
+three-ingredient recipes (exactly three ingredients each), scores every
+candidate on fixed criteria - cost, technique payoff, and how expensive
+the finished dish tastes - picks the winner deterministically, and renders
+it as Markdown.
 
-Entrypoint: run with no arguments. Writes ``recipe.md`` into the output
-directory named by the ``MAKEFUN_OUTPUT_DIR`` environment variable
-(``/output`` by default, as the grader provides). Exits 0. The output is
-byte-identical on every run: no clock, no randomness, no network, no
-unordered iteration.
+The entrypoint takes no arguments, exits 0, and writes the same Markdown
+to both ``entry.txt`` and ``recipe.md`` inside the directory named by
+``MAKEFUN_OUTPUT_DIR`` (``/output`` by default, as the grader provides).
+Output is byte-identical across runs: no clock, no randomness, no network,
+no unordered iteration.
 """
 
 import os
-import sys
+import stat
 
-# ---------------------------------------------------------------------------
-# Catalogue: every recipe has exactly three ingredients.
-# ---------------------------------------------------------------------------
+# Fixed scoring weights. Cost is scored low-is-good and inverted below;
+# technique payoff and expensive taste are scored high-is-good.
+WEIGHT_COST = 0.30
+WEIGHT_TECHNIQUE = 0.35
+WEIGHT_TASTE = 0.35
 
+# Each recipe: exactly three ingredients, each "amount + item".
+# cost_usd is the cost of one batch at ordinary supermarket prices.
 RECIPES = [
     {
         "name": "Cacio e Pepe",
-        "tagline": "Rome's three-ingredient pasta that restaurants charge $28 for.",
-        "servings": 2,
+        "serves": 2,
         "time_minutes": 20,
         "cost_usd": 4.50,
+        "restaurant_price_usd": 28.00,
         "ingredients": [
-            ("Spaghetti", "200 g", "bronze-die if you can find it; its rough surface grips the sauce"),
-            ("Pecorino Romano", "80 g, finely grated", "the real thing, not a pre-grated blend; it is the whole sauce"),
-            ("Black peppercorns", "2 tsp, coarsely cracked", "toasted in the pan until fragrant; this is the seasoning and the spice"),
+            "200 g spaghetti",
+            "80 g Pecorino Romano, finely grated",
+            "2 tsp black peppercorns, coarsely cracked",
         ],
         "method": [
-            "Bring a large pot of water to a boil and salt it lightly -- less than usual, because the pecorino is salty and the starchy pasta water is the sauce.",
-            "Toast the cracked pepper in a dry, wide skillet over medium heat for 60 seconds, until it smells warm and sharp. Take the pan off the heat.",
-            "Cook the spaghetti in the boiling water until 2 minutes short of the packet time. Before draining, scoop out 250 ml of the cloudy pasta water.",
-            "Tip the pasta into the pepper pan with 120 ml of the hot pasta water. Toss over medium heat for 1 minute so the starch starts to thicken the liquid.",
-            "Take the pan off the heat entirely and wait 30 seconds -- this is the step that keeps the cheese from clumping. Shower in the pecorino a handful at a time, tossing vigorously, adding splashes of pasta water until a glossy, clinging cream forms.",
-            "Twist into warm bowls, finish with an extra crack of pepper and a little more pecorino. Serve at once.",
+            "Toast the cracked pepper in a dry pan over medium heat for 60 seconds, until fragrant, then set aside.",
+            "Boil the spaghetti in lightly salted water until 1 minute short of al dente; reserve 250 ml of the starchy pasta water.",
+            "Whisk the Pecorino with a ladle of warm pasta water into a thick, smooth cream.",
+            "Toss the drained spaghetti with the pepper and the cheese cream off the heat, loosening with splashes of pasta water until glossy.",
+            "Serve immediately in warm bowls with extra Pecorino and pepper on top.",
         ],
-        "why_expensive": [
-            "The sauce is an emulsion, not a pour: starchy pasta water plus pecorino, built off the heat, turns three pantry items into something silky that coats every strand.",
-            "Toasting the pepper blooms its volatile oils, so the dish tastes seasoned from the inside rather than sprinkled on top.",
-            "Pecorino Romano is sharp, salty and sheepy -- one small wedge carries the flavour work that a dozen ingredients usually do.",
-        ],
-        "pitfalls": [
-            "Never add the cheese over direct heat: pecorino seizes into strings above about 65 C. Off the heat, always.",
-            "Do not drain the pasta water away -- without its starch there is no sauce, only wet cheese.",
-            "Grate the cheese fine and fresh; pre-grated pecorino is coated in anti-caking starch and will not melt smooth.",
-        ],
-        "scores": {"cost": 9, "technique_payoff": 10, "expensive_taste": 10},
+        "scores": {"cost": 9, "technique": 10, "taste": 10},
+        "why_expensive": (
+            "Three pantry staples become a glossy, peppery Roman classic that "
+            "restaurants charge $28 for: the technique - emulsifying cheese "
+            "with starchy pasta water - is the whole luxury."
+        ),
     },
     {
-        "name": "Garlic Butter Shrimp",
-        "tagline": "A bistro starter built from a pan, a knob of butter and a head of garlic.",
-        "servings": 2,
+        "name": "Spaghetti Aglio e Olio",
+        "serves": 2,
         "time_minutes": 15,
-        "cost_usd": 9.00,
+        "cost_usd": 3.00,
+        "restaurant_price_usd": 18.00,
         "ingredients": [
-            ("Large shrimp, peeled", "400 g", "pat them very dry so they sear instead of steam"),
-            ("Unsalted butter", "60 g", "half for searing, half swirled in cold at the end for gloss"),
-            ("Garlic", "6 cloves, thinly sliced", "sliced, not minced, so it turns golden instead of burning"),
+            "200 g spaghetti",
+            "4 cloves garlic, thinly sliced",
+            "60 ml extra-virgin olive oil",
         ],
         "method": [
-            "Melt half the butter in a wide skillet over medium-high heat until it foams and just starts to smell nutty.",
-            "Lay the shrimp in a single layer and sear 90 seconds a side, until pink with golden edges. Lift them out onto a plate.",
-            "Lower the heat, add the garlic slices and cook 60 seconds, stirring, until pale gold -- never brown.",
-            "Return the shrimp to the pan, take it off the heat, and swirl in the remaining cold butter until it melts into a glossy sauce that coats everything.",
-            "Serve immediately, spooning the garlic butter over the top.",
+            "Boil the spaghetti in lightly salted water until just short of al dente; reserve 150 ml of pasta water.",
+            "Gently fry the garlic in the olive oil over low heat until pale gold, never brown.",
+            "Toss the drained spaghetti in the garlic oil with splashes of pasta water until coated and silky.",
+            "Rest 1 minute, then serve with a drizzle of the pan oil.",
         ],
-        "why_expensive": [
-            "Butter browned just to the edge of nutty reads as restaurant cooking; it is the flavour a plain pan-fry never gets.",
-            "Searing in a single uncrowded layer gives the shrimp a golden crust that tastes like it came off a grill.",
-            "Finishing with cold butter off the heat emulsifies the pan juices into a sauce that looks and tastes deliberate.",
-        ],
-        "pitfalls": [
-            "Crowding the pan steams the shrimp grey; cook in two batches if the pan is small.",
-            "Garlic burns in seconds once it passes gold -- pull the pan off the heat the moment it colours.",
-            "Shrimp overcook fast: 90 seconds a side is enough, they finish in the residual heat.",
-        ],
-        "scores": {"cost": 6, "technique_payoff": 8, "expensive_taste": 9},
+        "scores": {"cost": 10, "technique": 7, "taste": 8},
+        "why_expensive": (
+            "Good olive oil and patiently golden garlic turn plain pasta into "
+            "a silk-coated trattoria staple for about $3 a batch."
+        ),
     },
     {
-        "name": "Miso Butter Mushrooms",
-        "tagline": "A small plate of mushrooms that eats like a steakhouse side.",
-        "servings": 2,
-        "time_minutes": 20,
+        "name": "Caprese Salad",
+        "serves": 2,
+        "time_minutes": 10,
         "cost_usd": 6.00,
+        "restaurant_price_usd": 16.00,
         "ingredients": [
-            ("Mixed mushrooms", "400 g, torn or thickly sliced", "a mix of shiitake and chestnut if you can; tearing gives craggy edges that crisp"),
-            ("White miso", "2 tbsp", "the umami engine -- sweet, salty and deeply savoury in one spoon"),
-            ("Unsalted butter", "40 g", "for frying and for glazing at the end"),
+            "2 large ripe tomatoes, sliced",
+            "125 g fresh mozzarella, sliced",
+            "12 fresh basil leaves",
         ],
         "method": [
-            "Mash the miso into the softened butter with a fork until it is one smooth, pale paste.",
-            "Heat a wide skillet over high heat with half the miso butter. When it foams, add the mushrooms in a single layer and do not touch them for 3 minutes.",
-            "Flip the mushrooms, cook 2 more minutes until deeply browned at the edges, then lower the heat.",
-            "Dot in the remaining miso butter and toss for 1 minute until every piece is glazed and glossy.",
-            "Tip into a warm bowl and serve at once, on toast or beside rice.",
+            "Arrange the tomato and mozzarella slices in overlapping layers on a cold plate.",
+            "Tuck the basil leaves between the slices.",
+            "Rest 10 minutes at room temperature so the flavours open up, then serve.",
         ],
-        "why_expensive": [
-            "Miso is concentrated umami: it gives mushrooms the savoury depth that usually takes stock, wine and hours.",
-            "Leaving the mushrooms alone in a hot pan lets them brown instead of stew, so they taste roasted, not boiled.",
-            "The butter-miso glaze clings like a restaurant sauce and makes a humble vegetable feel like a main event.",
+        "scores": {"cost": 7, "technique": 4, "taste": 8},
+        "why_expensive": (
+            "At its best it tastes like a summer afternoon in Campania, but "
+            "it leans entirely on ingredient quality - there is no technique "
+            "to hide behind."
+        ),
+    },
+    {
+        "name": "Peanut Butter Cookies",
+        "serves": 4,
+        "time_minutes": 25,
+        "cost_usd": 2.50,
+        "restaurant_price_usd": 12.00,
+        "ingredients": [
+            "200 g smooth peanut butter",
+            "150 g caster sugar",
+            "1 large egg",
         ],
-        "pitfalls": [
-            "Do not salt the mushrooms before they brown -- salt draws out water and stops the sear.",
-            "A crowded pan steams them; use the widest pan you have or cook in two batches.",
-            "White miso burns quickly, so keep the glaze step short and the heat low at the end.",
+        "method": [
+            "Heat the oven to 180 C and line a tray with baking paper.",
+            "Beat the peanut butter, sugar and egg together until smooth.",
+            "Roll into 12 balls, flatten with a fork in a crosshatch, and bake 10-12 minutes until the edges set.",
+            "Cool on the tray for 5 minutes before moving to a rack.",
         ],
-        "scores": {"cost": 8, "technique_payoff": 8, "expensive_taste": 8},
+        "scores": {"cost": 10, "technique": 6, "taste": 7},
+        "why_expensive": (
+            "Flourless, buttery and crisp at the edges, they taste like a "
+            "bakery cookie from three cupboard staples."
+        ),
     },
 ]
 
-# Fixed weights, so the ranking never changes between runs.
-WEIGHTS = {"cost": 1, "technique_payoff": 2, "expensive_taste": 3}
 
-
-def score(recipe):
-    """Deterministic total score; ties break on the recipe name."""
-    return sum(WEIGHTS[k] * recipe["scores"][k] for k in WEIGHTS)
+def total_score(recipe):
+    """Deterministic weighted score out of 10."""
+    s = recipe["scores"]
+    return (
+        WEIGHT_COST * s["cost"]
+        + WEIGHT_TECHNIQUE * s["technique"]
+        + WEIGHT_TASTE * s["taste"]
+    )
 
 
 def pick_winner(recipes):
-    """Highest score wins; alphabetical name breaks any tie."""
-    return sorted(recipes, key=lambda r: (-score(r), r["name"]))[0]
+    """Pick the highest-scoring recipe; ties break by name, alphabetically."""
+    ranked = sorted(recipes, key=lambda r: (-total_score(r), r["name"]))
+    return ranked[0], ranked
 
 
-def render(recipe):
-    """Render the winning recipe as Markdown. Fixed structure, fixed text."""
+def render(winner, ranked):
+    """Render the winning recipe as Markdown, with the full score table."""
     lines = []
-    lines.append("# " + recipe["name"])
+    lines.append("# The 3-Ingredient Home Recipe That Tastes Expensive")
     lines.append("")
-    lines.append("*" + recipe["tagline"] + "*")
+    lines.append("## Winner: %s" % winner["name"])
     lines.append("")
-    lines.append("| Servings | Time | Cost |")
-    lines.append("| --- | --- | --- |")
     lines.append(
-        "| %d | %d minutes | about $%.2f |"
-        % (recipe["servings"], recipe["time_minutes"], recipe["cost_usd"])
+        "Serves %d | %d minutes | $%.2f a batch "
+        "(restaurants charge $%.2f)"
+        % (
+            winner["serves"],
+            winner["time_minutes"],
+            winner["cost_usd"],
+            winner["restaurant_price_usd"],
+        )
     )
     lines.append("")
-    lines.append("## Ingredients (exactly 3)")
+    lines.append("### Ingredients (exactly three)")
     lines.append("")
-    for name, amount, note in recipe["ingredients"]:
-        lines.append("- **%s** -- %s; %s." % (name, amount, note))
+    for ingredient in winner["ingredients"]:
+        lines.append("- %s" % ingredient)
     lines.append("")
-    lines.append("## Method")
+    lines.append("### Method")
     lines.append("")
-    for i, step in enumerate(recipe["method"], 1):
+    for i, step in enumerate(winner["method"], 1):
         lines.append("%d. %s" % (i, step))
     lines.append("")
-    lines.append("## Why it tastes expensive")
+    lines.append("### Why it tastes expensive")
     lines.append("")
-    for note in recipe["why_expensive"]:
-        lines.append("- %s" % note)
+    lines.append(winner["why_expensive"])
     lines.append("")
-    lines.append("## Pitfalls to avoid")
-    lines.append("")
-    for note in recipe["pitfalls"]:
-        lines.append("- %s" % note)
+    lines.append("## How the winner was chosen")
     lines.append("")
     lines.append(
-        "Three ingredients, one pan, twenty minutes -- and a plate that "
-        "tastes like it came from a restaurant."
+        "Each candidate was scored out of 10 on cost (weight %.2f), "
+        "technique payoff (weight %.2f) and how expensive the finished "
+        "dish tastes (weight %.2f). Highest total wins; ties break "
+        "alphabetically by name."
+        % (WEIGHT_COST, WEIGHT_TECHNIQUE, WEIGHT_TASTE)
+    )
+    lines.append("")
+    lines.append("| Recipe | Cost | Technique | Taste | Total |")
+    lines.append("| --- | ---: | ---: | ---: | ---: |")
+    for recipe in ranked:
+        s = recipe["scores"]
+        lines.append(
+            "| %s | %d | %d | %d | %.2f |"
+            % (
+                recipe["name"],
+                s["cost"],
+                s["technique"],
+                s["taste"],
+                total_score(recipe),
+            )
+        )
+    lines.append("")
+    lines.append(
+        "Winner: **%s** with %.2f / 10 - a $%.2f plate that eats like "
+        "its $%.2f restaurant twin."
+        % (
+            winner["name"],
+            total_score(winner),
+            winner["cost_usd"],
+            winner["restaurant_price_usd"],
+        )
     )
     lines.append("")
     return "\n".join(lines)
 
 
 def main():
+    winner, ranked = pick_winner(RECIPES)
+    text = render(winner, ranked)
     output_dir = os.environ.get("MAKEFUN_OUTPUT_DIR", "/output")
     os.makedirs(output_dir, exist_ok=True)
-    winner = pick_winner(RECIPES)
-    text = render(winner)
-    out_path = os.path.join(output_dir, "recipe.md")
-    with open(out_path, "w", encoding="utf-8", newline="\n") as f:
-        f.write(text)
-    os.chmod(out_path, 0o644)
-    print("Wrote %s (%s, score %d)" % (out_path, winner["name"], score(winner)))
+    # The judge compares entries by /output/entry.txt, so entry.txt is
+    # the primary output; recipe.md carries identical content.
+    for filename in ("entry.txt", "recipe.md"):
+        path = os.path.join(output_dir, filename)
+        with open(path, "w", encoding="utf-8", newline="\n") as f:
+            f.write(text)
+        os.chmod(path, 0o644)
+    print(text)
     return 0
 
 
 if __name__ == "__main__":
-    sys.exit(main())
+    raise SystemExit(main())
